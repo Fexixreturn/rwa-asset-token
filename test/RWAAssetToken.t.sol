@@ -40,6 +40,49 @@ contract RWAAssetTokenTest is Test {
         token.issue(ASSET, mallory, 1000, "ipfs://deed-1");
     }
 
+    function test_reissue_reverts() public {
+        vm.startPrank(admin);
+        token.issue(ASSET, alice, 1000, "ipfs://deed-1");
+        vm.expectRevert(abi.encodeWithSelector(RWAAssetToken.AssetAlreadyIssued.selector, ASSET));
+        token.issue(ASSET, bob, 1, "ipfs://deed-1-fake");
+        vm.stopPrank();
+    }
+
+    function test_batchTransfer_betweenAllowed_succeeds() public {
+        vm.startPrank(admin);
+        token.issue(1, alice, 1000, "ipfs://deed-1");
+        token.issue(2, alice, 500, "ipfs://deed-2");
+        vm.stopPrank();
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 1;
+        ids[1] = 2;
+        uint256[] memory amts = new uint256[](2);
+        amts[0] = 300;
+        amts[1] = 200;
+        vm.prank(alice);
+        token.safeBatchTransferFrom(alice, bob, ids, amts, "");
+        assertEq(token.balanceOf(bob, 1), 300);
+        assertEq(token.balanceOf(bob, 2), 200);
+        assertEq(token.balanceOf(alice, 1), 700);
+        assertEq(token.balanceOf(alice, 2), 300);
+    }
+
+    function test_batchTransfer_toUnverified_reverts() public {
+        vm.startPrank(admin);
+        token.issue(1, alice, 1000, "ipfs://deed-1");
+        token.issue(2, alice, 500, "ipfs://deed-2");
+        vm.stopPrank();
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 1;
+        ids[1] = 2;
+        uint256[] memory amts = new uint256[](2);
+        amts[0] = 300;
+        amts[1] = 200;
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(RWAAssetToken.NotAllowed.selector, mallory));
+        token.safeBatchTransferFrom(alice, mallory, ids, amts, "");
+    }
+
     function test_transfer_betweenAllowed_succeeds() public {
         vm.prank(admin);
         token.issue(ASSET, alice, 1000, "ipfs://deed-1");

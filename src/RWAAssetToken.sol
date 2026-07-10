@@ -33,12 +33,17 @@ contract RWAAssetToken is
     /// @notice KYC allowlist: only these addresses may hold or receive fractions.
     mapping(address => bool) public allowed;
 
+    /// @notice Ids already issued. Supply per asset is finalized at issue — re-issue would
+    ///         dilute existing fractional holders and overwrite the live deed URI.
+    mapping(uint256 => bool) public finalized;
+
     event AllowlistSet(address indexed account, bool allowed);
     event AssetIssued(uint256 indexed id, address indexed to, uint256 fractions, string uri);
 
     error NotAllowed(address account);
+    error AssetAlreadyIssued(uint256 id);
 
-    uint256[50] private __gap; // storage gap for upgrade-safety of this contract's own layout
+    uint256[49] private __gap; // storage gap for upgrade-safety of this contract's own layout
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -63,12 +68,15 @@ contract RWAAssetToken is
         emit AllowlistSet(account, ok);
     }
 
-    /// @notice Mint `fractions` of a new/existing asset `id` to a KYC'd holder, pinning its deed URI.
+    /// @notice One-shot: mint the full `fractions` supply of a NEW asset `id` to a KYC'd holder,
+    ///         pinning its deed URI. Re-issuing an existing id reverts — no dilution.
     /// @dev `to` must already be allowlisted — RWA fractions never land on an unverified holder.
     function issue(uint256 id, address to, uint256 fractions, string calldata assetUri)
         external
         onlyRole(ISSUER_ROLE)
     {
+        if (finalized[id]) revert AssetAlreadyIssued(id);
+        finalized[id] = true;
         _setURI(id, assetUri);
         _mint(to, id, fractions, "");
         emit AssetIssued(id, to, fractions, assetUri);
